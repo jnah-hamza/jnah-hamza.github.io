@@ -191,14 +191,14 @@
       var links = Array.prototype.slice.call(document.querySelectorAll('.nav a[href^="#"], .menu a[href^="#"]'));
       var secs = [], secStamp = 0, current = '', scrolled = null;
       HJ.onFrame(function (y, vh) {
-        var now = Date.now();
-        if (now - secStamp > 1500) {   // positions relues de temps en temps (la page se construit après coup)
-          secStamp = now;
+        var now = Date.now(), docH = document.documentElement.scrollHeight;
+        if (docH !== header.__docH || now - secStamp > 1500) {   // positions relues quand la page change de hauteur
+          secStamp = now; header.__docH = docH;
           secs = links.slice(0, links.length / 2 || links.length).map(function (a) {
             var el = document.getElementById(a.getAttribute('href').slice(1));
             return el ? { id: el.id, top: el.getBoundingClientRect().top + y } : null;
           }).filter(Boolean);
-          header.__max = document.documentElement.scrollHeight - vh;
+          header.__max = docH - vh;
         }
         var s = y > 40;
         if (s !== scrolled) { scrolled = s; header.classList.toggle('is-scrolled', s); }

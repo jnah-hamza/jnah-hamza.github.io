@@ -1581,10 +1581,10 @@ html.js:not(.reduce) .pcard::after { animation: glowBreath 3.2s var(--ease-in-ou
 .holo__shine::before { content: ''; position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; margin: -75% 0 0 -75%; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(255, 255, 255, .6), rgba(255, 255, 255, .16) 45%, rgba(255, 255, 255, 0) 70%);
   transform: translate3d(var(--sx, 0px), var(--sy, -40%), 0); opacity: 0; transition: opacity var(--t-micro) var(--ease-out); will-change: transform; }
-.holo__shine::after { content: ''; position: absolute; inset: 0; opacity: .14; mix-blend-mode: overlay; transition: opacity var(--t-micro) var(--ease-out);
+.holo__shine::after { content: ''; position: absolute; inset: 0; opacity: 0; mix-blend-mode: overlay; transition: opacity var(--t-micro) var(--ease-out);
   background: linear-gradient(115deg, transparent 20%, #ff00aa 36%, #00dcff 50%, #ffe600 64%, transparent 80%); }
 .holo.is-hover .holo__shine::before { opacity: 1; }
-.holo.is-hover .holo__shine::after { opacity: .3; }
+.holo.is-hover .holo__shine::after { opacity: .22; }
 @media (hover: none) {
   .holo__shine::before { opacity: .75; }
   html.js:not(.reduce) .holo__shine::before { animation: shineDrift 6s var(--ease-in-out) infinite alternate; }
@@ -1652,3 +1652,8 @@ html.js:not(.reduce) .env-scrolly.is-list:not(.is-open) .pcard { transform: tran
 .pmodal { transition: opacity var(--t-micro) var(--ease-out); }
 .pmodal__box { transition: transform var(--t-enter) var(--ease-out), opacity var(--t-micro) var(--ease-out); }
 .pmodal__close { width: 48px; height: 48px; }
+/* Accueil : les boutons restent dans la colonne de texte (jamais sous le portrait) */
+@media (min-width: 900px) { .hero__cta { max-width: min(560px, 92%); } }
+.hero__cta .btn--red { flex: 0 0 auto; }
+.gl.gl-place { width: 44px !important; height: 44px !important; min-width: 44px; min-height: 44px; }
+.globe-zoom button { width: 44px; height: 44px; } .choose__tag { min-height: 46px; }

@@ -220,7 +220,8 @@
 
     env.update = function (y, vh) {
       if (env.pin === null) return;
-      if (!env.metrics) env.metrics = { top: wrap.getBoundingClientRect().top + y, h: wrap.offsetHeight };
+      var docH = document.documentElement.scrollHeight;
+      if (!env.metrics || env.metrics.docH !== docH) env.metrics = { top: wrap.getBoundingClientRect().top + y, h: wrap.offsetHeight, docH: docH };
       var m = env.metrics;
       if (!env.pin) {
         // Téléphone : s'ouvre dès que l'enveloppe arrive à l'écran (ou si on est déjà plus bas)
@@ -268,7 +269,6 @@
       var rt = 0;
       window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { env.layout(); HJ.requestFrame(); }, 120); });
       window.addEventListener('load', function () { env.metrics = null; HJ.requestFrame(); });
-      setInterval(function () { env.metrics = null; }, 2000);   // la page se construit après coup : positions relues
       // « Ouvrir l'enveloppe » : va directement aux cartes (souris, doigt, clavier)
       $('#env-open').addEventListener('click', function () {
         var top = wrap.getBoundingClientRect().top + window.scrollY;
@@ -476,7 +476,8 @@
         while (unitW * n < r.clientWidth * 2 && n < 12) { html += base; n++; }
         track.innerHTML = html + html;
         var count = track.children.length / (n * 2);
-        Array.prototype.forEach.call(track.children, function (c, i) { if (i >= count) { c.tabIndex = -1; c.setAttribute('aria-hidden', 'true'); } });
+        var keep = r.dataset.dir === '1' ? 0 : count;   // la 2e rangée reprend les mêmes photos : hors tabulation
+        Array.prototype.forEach.call(track.children, function (c, i) { if (i >= keep) { c.tabIndex = -1; c.setAttribute('aria-hidden', 'true'); } });
         st.w = track.scrollWidth / 2;
       };
       st.fill();
