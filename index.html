@@ -77,6 +77,7 @@
 
   <!-- EN-TÊTE -->
   <header class="header" id="header">
+    <div class="progress" aria-hidden="true"><i></i></div>
     <a class="logo" href="#accueil" aria-label="Hamza Jnah — accueil"><span>HJ</span></a>
     <nav class="nav" aria-label="Navigation principale">
       <ul>
@@ -207,7 +208,7 @@
               </svg>
               <p class="move__line-txt" data-i18n="about.mobility_line">Saint-Étienne ⇄ Lyon</p>
             </div>
-            <div class="licence" aria-label="Permis B">
+            <div class="licence" data-i18n-attr="aria-label:about.licence" aria-label="Permis B">
               <span class="licence__eu" aria-hidden="true">F</span>
               <span class="licence__t" data-i18n="about.licence">Permis B</span>
               <span class="licence__b" aria-hidden="true">B</span>
@@ -221,7 +222,7 @@
     <section class="projects black" id="projets">
       <div class="torn torn--top" data-color="paper" data-seed="11"></div>
       <div class="opener">
-        <div class="opener__bg" data-parallax="0.2" style="background-image:url('assets/img/photos/photo-12-settat-rue-nuit-brouillard.webp')"></div>
+        <div class="opener__bg" data-parallax="0.2" data-bg="assets/img/photos/photo-12-settat-rue-nuit-brouillard.webp"></div>
         <span class="corner corner--tl coords">33.0010° N, 7.6170° W</span>
         <span class="corner corner--tr">Portfolio 2027</span>
         <h2 class="opener__title sel reveal-letters" data-i18n="projects.title">Projets</h2>
@@ -236,7 +237,7 @@
             <div class="env__flap" aria-hidden="true"><span class="env__flap-in"></span></div>
             <div class="env__seal" aria-hidden="true"><span class="env__seal-l"></span><span class="env__seal-r"></span><b>HJ</b></div>
           </div>
-          <p class="env__hint" aria-hidden="true" data-i18n="projects.envelope_hint">Faites défiler pour ouvrir</p>
+          <button class="env__open" id="env-open" type="button"><span data-i18n="projects.envelope_open">Ouvrir l'enveloppe</span> <span aria-hidden="true">↓</span></button>
         </div>
       </div>
     </section>
@@ -279,7 +280,7 @@
     <!-- 6.5 VIDÉOGRAPHIE -->
     <section class="video black tv" id="video">
       <div class="opener opener--tv">
-        <div class="opener__bg" data-parallax="0.2" style="background-image:url('assets/img/photos/photo-24-al-wahda-voie-lactee.webp')"></div>
+        <div class="opener__bg" data-parallax="0.2" data-bg="assets/img/photos/photo-24-al-wahda-voie-lactee.webp"></div>
         <span class="corner corner--tl coords">34.6500° N, 5.1900° W</span>
         <span class="corner corner--tr">REC ● Portfolio 2027</span>
         <h2 class="opener__title sel reveal-letters" data-i18n="video.title">Vidéographie</h2>
@@ -301,7 +302,7 @@
     <!-- 6.6 PHOTOGRAPHIE -->
     <section class="photo black" id="photo">
       <div class="opener">
-        <div class="opener__bg" data-parallax="0.2" style="background-image:url('assets/img/photos/photo-02-casablanca-mosquee-hassan2-nuit.webp')"></div>
+        <div class="opener__bg" data-parallax="0.2" data-bg="assets/img/photos/photo-02-casablanca-mosquee-hassan2-nuit.webp"></div>
         <span class="corner corner--tl coords">33.6080° N, 7.6330° W</span>
         <span class="corner corner--tr">@the_white_side_</span>
         <h2 class="opener__title sel reveal-letters" data-i18n="photo.title">Photographie</h2>
@@ -324,8 +325,7 @@
             <div class="globe-labels" id="globe-labels"></div>
             <div class="flatmap" id="flatmap" hidden></div>
             <p class="globe-loading" id="globe-loading" data-i18n="photo.loading">Chargement du globe…</p>
-            <p class="globe-hint" data-i18n="photo.hint">Faites tourner le globe, puis choisissez une région.</p>
-            <button class="globe-back btn btn--small" id="globe-back" type="button" hidden data-i18n="photo.back">← Retour au globe</button>
+                        <button class="globe-back btn btn--small" id="globe-back" type="button" hidden data-i18n="photo.back">← Retour au globe</button>
             <div class="globe-peek" id="globe-peek" hidden></div>
             <div class="globe-zoom" id="globe-zoom" hidden><button type="button" data-zoom="in" aria-label="Zoom +">+</button><button type="button" data-zoom="out" aria-label="Zoom −">−</button></div>
             <div class="spin-hint choose" id="spin-hint">

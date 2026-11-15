@@ -18,6 +18,38 @@
   mqReduce.addEventListener && mqReduce.addEventListener('change', function (e) { HJ.reduce = e.matches; });
   if (HJ.reduce) document.documentElement.classList.add('reduce');
 
+  /* ---------- Ordonnanceur : une seule mise à jour par image, au défilement et au redimensionnement ----------
+     Chaque fonction reçoit (scrollY, hauteur de fenêtre). Toutes passent dans la même image :
+     pas de recalculs en cascade, défilement fluide. */
+  var frameFns = [], frameQueued = false;
+  function runFrame() {
+    frameQueued = false;
+    var y = window.scrollY, vh = window.innerHeight;
+    for (var i = 0; i < frameFns.length; i++) frameFns[i](y, vh);
+  }
+  HJ.requestFrame = function () { if (!frameQueued) { frameQueued = true; requestAnimationFrame(runFrame); } };
+  HJ.onFrame = function (fn) { frameFns.push(fn); HJ.requestFrame(); };
+  window.addEventListener('scroll', HJ.requestFrame, { passive: true });
+  window.addEventListener('resize', HJ.requestFrame);
+
+  /* ---------- Fenêtres (pop-up, visionneuse) : le bouton « retour » les ferme ---------- */
+  var layers = [], ignorePop = 0;
+  HJ.layerOpen = function (closeFn) { layers.push(closeFn); try { history.pushState({ hjLayer: layers.length }, ''); } catch (e) {} };
+  HJ.layerClosed = function (closeFn) {
+    var i = layers.lastIndexOf(closeFn);
+    if (i < 0) return;
+    layers.splice(i, 1);
+    try { if (history.state && history.state.hjLayer) { ignorePop++; history.back(); } } catch (e) {}
+  };
+  window.addEventListener('popstate', function () {
+    if (ignorePop) { ignorePop--; return; }
+    var f = layers.pop();
+    if (f) f(true);
+  });
+
+  /* Durées communes (mêmes valeurs que les jetons CSS) */
+  HJ.T = { micro: 200, enter: 500, slow: 600 };
+
   /* ---------- Aléatoire reproductible (pour des bords déchirés stables) ---------- */
   HJ.rand = function (seed) {
     var s = seed || 1;
@@ -113,22 +145,18 @@
   HJ.parallax = function () {
     if (HJ.reduce || parallaxBound) return;
     parallaxBound = true;
-    var ticking = false;
-    function update() {
-      ticking = false;
-      var els = document.querySelectorAll('[data-parallax]');
-      if (window.innerWidth < 768) { els.forEach(function (el) { el.style.removeProperty('--py'); }); return; }
-      var vh = window.innerHeight;
-      els.forEach(function (el) {
-        var r = el.getBoundingClientRect();
-        if (r.bottom < -200 || r.top > vh + 200) return;
-        var c = (r.top + r.height / 2 - vh / 2);
-        el.style.setProperty('--py', (-c * parseFloat(el.getAttribute('data-parallax'))).toFixed(1) + 'px');
-      });
-    }
-    window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
-    window.addEventListener('resize', update);
-    update();
+    var els = [], stamp = 0;
+    HJ.onFrame(function (y, vh) {
+      // la liste est relue au plus une fois par seconde (les sections sont construites après coup)
+      var now = Date.now();
+      if (now - stamp > 1000) { els = Array.prototype.slice.call(document.querySelectorAll('[data-parallax]')); stamp = now; }
+      var on = window.innerWidth >= 768, vals = [];
+      for (var i = 0; i < els.length; i++) {
+        var r = els[i].getBoundingClientRect();
+        vals.push(!on ? 0 : (r.bottom < -200 || r.top > vh + 200) ? null : -(r.top + r.height / 2 - vh / 2) * parseFloat(els[i].getAttribute('data-parallax')));
+      }
+      for (var j = 0; j < els.length; j++) if (vals[j] !== null) els[j].style.setProperty('--py', vals[j].toFixed(1) + 'px');
+    });
   };
 
   /* ---------- Curseur personnalisé (ordinateur uniquement) ---------- */
@@ -144,11 +172,13 @@
     }, { passive: true });
     document.addEventListener('pointerleave', function () { c.classList.add('is-out'); });
     document.addEventListener('pointerenter', function () { c.classList.remove('is-out'); });
-    (function loop() {
+    var moving = false;
+    function loop() {
       cx += (x - cx) * 0.25; cy += (y - cy) * 0.25;
       c.style.transform = 'translate3d(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px,0)';
-      requestAnimationFrame(loop);
-    })();
+      if (Math.abs(x - cx) + Math.abs(y - cy) > 0.3) requestAnimationFrame(loop); else moving = false;
+    }
+    window.addEventListener('pointermove', function () { if (!moving) { moving = true; requestAnimationFrame(loop); } }, { passive: true });
   };
 
   /* ---------- En-tête + menu plein écran ---------- */
@@ -157,9 +187,33 @@
     var burger = document.querySelector('.burger');
     var menu = document.getElementById('menu');
     if (header) {
-      var onScroll = function () { header.classList.toggle('is-scrolled', window.scrollY > 40); };
-      window.addEventListener('scroll', onScroll, { passive: true });
-      onScroll();
+      var bar = header.querySelector('.progress i');
+      var links = Array.prototype.slice.call(document.querySelectorAll('.nav a[href^="#"], .menu a[href^="#"]'));
+      var secs = [], secStamp = 0, current = '', scrolled = null;
+      HJ.onFrame(function (y, vh) {
+        var now = Date.now();
+        if (now - secStamp > 1500) {   // positions relues de temps en temps (la page se construit après coup)
+          secStamp = now;
+          secs = links.slice(0, links.length / 2 || links.length).map(function (a) {
+            var el = document.getElementById(a.getAttribute('href').slice(1));
+            return el ? { id: el.id, top: el.getBoundingClientRect().top + y } : null;
+          }).filter(Boolean);
+          header.__max = document.documentElement.scrollHeight - vh;
+        }
+        var s = y > 40;
+        if (s !== scrolled) { scrolled = s; header.classList.toggle('is-scrolled', s); }
+        if (bar) bar.style.transform = 'scaleX(' + Math.min(1, y / Math.max(1, header.__max)).toFixed(4) + ')';
+        var id = '';
+        for (var i = 0; i < secs.length; i++) if (secs[i].top <= y + vh * 0.4) id = secs[i].id;
+        if (id !== current) {
+          current = id;
+          links.forEach(function (a) {
+            var on = a.getAttribute('href') === '#' + id;
+            a.classList.toggle('is-current', on);
+            if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+          });
+        }
+      });
     }
     if (!burger || !menu) return;
     function close(focusBack) {
@@ -202,11 +256,15 @@
       if (items.length > 1) { var n = new Image(); n.src = items[(idx + 1) % items.length].src; }
     }
     function go(d) { idx = (idx + d + items.length) % items.length; render(); }
-    function close() {
+    var hideTimer = 0;
+    function close(fromBack) {
+      if (box.hidden || !box.classList.contains('is-open')) return;
       box.classList.remove('is-open');
       document.documentElement.classList.remove('lb-open');
-      setTimeout(function () { box.hidden = true; img.removeAttribute('src'); }, 250);
-      if (lastFocus) lastFocus.focus();
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () { box.hidden = true; img.removeAttribute('src'); }, HJ.T.micro + 50);
+      if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+      if (fromBack !== true) HJ.layerClosed(close);
     }
     function init() {
       box = document.getElementById('lightbox');
@@ -214,7 +272,7 @@
       img = document.getElementById('lightbox-img');
       cap = document.getElementById('lightbox-cap');
       count = document.getElementById('lightbox-count');
-      box.querySelector('.lightbox__close').addEventListener('click', close);
+      box.querySelector('.lightbox__close').addEventListener('click', function () { close(); });
       box.querySelector('.lightbox__prev').addEventListener('click', function () { go(-1); });
       box.querySelector('.lightbox__next').addEventListener('click', function () { go(1); });
       box.addEventListener('click', function (e) { if (e.target === box) close(); });
@@ -244,12 +302,15 @@
       open: function (list, i) {
         if (!ready) ready = init();
         if (!ready || !list.length) return;
-        items = list; idx = i || 0; lastFocus = document.activeElement;
+        var wasOpen = !box.hidden && box.classList.contains('is-open');
+        items = list; idx = i || 0;
+        if (!wasOpen) { lastFocus = document.activeElement; HJ.layerOpen(close); }
+        clearTimeout(hideTimer);
         box.hidden = false;
         document.documentElement.classList.add('lb-open');
         render();
         requestAnimationFrame(function () { box.classList.add('is-open'); });
-        box.querySelector('.lightbox__close').focus();
+        box.querySelector('.lightbox__close').focus({ preventScroll: true });
       }
     };
   })();
@@ -305,12 +366,31 @@
       '</svg></figure>';
   };
 
+  /* ---------- Grandes images de fond : chargées à l'approche ---------- */
+  HJ.lazyBg = function () {
+    var els = document.querySelectorAll('[data-bg]');
+    function load(el) { el.style.backgroundImage = "url('" + el.getAttribute('data-bg') + "')"; el.removeAttribute('data-bg'); }
+    if (!('IntersectionObserver' in window)) { els.forEach(load); return; }
+    var io2 = new IntersectionObserver(function (en) {
+      en.forEach(function (e) { if (e.isIntersecting) { load(e.target); io2.unobserve(e.target); } });
+    }, { rootMargin: '900px 0px' });
+    els.forEach(function (el) { io2.observe(el); });
+  };
+
   HJ.boot = function (after) {
     HJ.torn();
     HJ.header();
     HJ.cursor();
     I18N.onChange(function () { HJ.marquees(); HJ.observe(); });
     HJ.letters();
+    HJ.lazyBg();
+    // Les animations en boucle (bandeaux, grain, halos) sont mises en pause hors écran
+    if ('IntersectionObserver' in window) {
+      var offIO = new IntersectionObserver(function (en) {
+        en.forEach(function (e) { e.target.classList.toggle('is-off', !e.isIntersecting); });
+      }, { rootMargin: '200px 0px' });
+      document.querySelectorAll('main > section, .marquee, .footer').forEach(function (el) { offIO.observe(el); });
+    }
     I18N.init().then(function () {
       HJ.observe();
       HJ.parallax();

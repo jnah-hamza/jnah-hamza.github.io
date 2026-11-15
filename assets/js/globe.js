@@ -626,11 +626,16 @@ function globe3D(THREE, OrbitControls, ctx) {
   resize();
 
   // On ne dessine que lorsque le globe est à l'écran (économise la batterie)
-  let running = false;
+  // et seulement quand quelque chose a changé (caméra, taille, lieu choisi) : immobile, il ne coûte rien
+  let running = false, lastSig = '', dirtyUntil = 0;
+  const markDirty = () => { dirtyUntil = performance.now() + 500; };
+  ['pointerdown', 'pointermove', 'click'].forEach((ev) => view.addEventListener(ev, markDirty, { passive: true }));
+  document.addEventListener('langchange', markDirty);
+  let onScreen = true;
+  if ('IntersectionObserver' in window) new IntersectionObserver((en) => { onScreen = en[0].isIntersecting; markDirty(); }, { rootMargin: '60px' }).observe(view);
   function loop(now) {
     requestAnimationFrame(loop);
-    const r = view.getBoundingClientRect();
-    running = r.bottom > -50 && r.top < window.innerHeight + 50 && !document.hidden;
+    running = onScreen && !document.hidden;
     if (!running) return;
     updateScrolly(now);
     const dist = camera.position.length();
@@ -646,6 +651,10 @@ function globe3D(THREE, OrbitControls, ctx) {
       controls.rotateSpeed = 0.15 + Math.min(0.45, (camera.position.length() - 1) * 0.3);
       controls.update();
     }
+    const q = camera.quaternion, cp = camera.position;
+    const sig = cp.x.toFixed(4) + cp.y.toFixed(4) + cp.z.toFixed(4) + q.x.toFixed(4) + q.y.toFixed(4) + q.w.toFixed(4) + W + 'x' + H + level + (state.place || '') + (state.region || '') + chooseOn;
+    if (sig !== lastSig) { lastSig = sig; markDirty(); }
+    if (now > dirtyUntil) return;
     renderer.render(scene, camera);
     updateLabels();
   }
@@ -715,7 +724,7 @@ function globe3D(THREE, OrbitControls, ctx) {
       // Lié au défilement dans les deux sens ; le globe est libre une fois le zoom arrière terminé
       const m = scrollMetrics();
       // La dernière hauteur d'écran sert de pause : « Fais tourner le globe » reste affiché
-      const hold = Math.min(window.innerHeight, m.extra * 0.4);
+      const hold = Math.min(window.innerHeight * 0.7, m.extra * 0.35);
       const p = Math.min(1, Math.max(0, m.used / Math.max(1, m.extra - hold)));
       if (Math.abs(p - sc.p) > 0.0005 || !sc.drawn) {
         const wasFree = sc.p >= 0.999;

@@ -344,7 +344,7 @@
       "entrepreneurial": "Entrepreneurial project"
     },
     "envelope": "Projects · Hamza Jnah",
-    "envelope_hint": "Scroll to open"
+    "envelope_open": "Open the envelope"
   },
   "sketch": {
     "label": "Sketchbook",
@@ -885,7 +885,8 @@
     "sending": "Sending…",
     "success": "Thank you! Your message has been sent. I'll get back to you very soon.",
     "error": "Oops, the message didn't go through. Please try again or email me directly at jnah.hamza.pro@gmail.com.",
-    "not_ready": "The form isn't active yet. Please email me directly at jnah.hamza.pro@gmail.com."
+    "mail_opening": "Your email app is opening with the message ready to send. Otherwise, write to me at jnah.hamza.pro@gmail.com.",
+    "mail_subject": "Contact from the portfolio"
   },
   "footer": {
     "copy": "© 2027 Hamza Jnah · Saint-Étienne",

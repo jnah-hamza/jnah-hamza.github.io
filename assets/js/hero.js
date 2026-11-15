@@ -86,7 +86,8 @@
   }
 
   /* ---------- Machine à écrire : un effet par mot ---------- */
-  var typeTimer = null, tcTimer = null;
+  var typeTimer = null, tcTimer = null, heroHidden = false;
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { heroHidden = !en[0].isIntersecting; }).observe(document.getElementById('accueil'));
   function typewriter() {
     var el = document.getElementById('typeword');
     if (!el) return;
@@ -100,7 +101,7 @@
       if (i === 1) {
         el.innerHTML = '<span class="rec" aria-hidden="true"><i></i>REC <b class="tc">00:00:00</b></span>' + w;
         var f = 0, tc = el.querySelector('.tc');
-        if (!reduce()) tcTimer = setInterval(function () { f++; var s = Math.floor(f / 25); tc.textContent = '00:0' + Math.min(9, s) + ':' + ('0' + (f % 25)).slice(-2); }, 40);
+        if (!reduce()) tcTimer = setInterval(function () { if (heroHidden) return; f += 2; var s = Math.floor(f / 25); tc.textContent = '00:0' + Math.min(9, s) + ':' + ('0' + (f % 25)).slice(-2); }, 80);
       } else if (i === 3) {
         el.innerHTML = '<span class="stamp">' + w + '</span>';
       } else {
@@ -112,7 +113,7 @@
     show(0);
     if (reduce()) return;
     (function loop() {
-      typeTimer = setTimeout(function () { i = (i + 1) % words.length; show(i); loop(); }, 2300);
+      typeTimer = setTimeout(function () { if (!heroHidden) { i = (i + 1) % words.length; show(i); } loop(); }, 2300);
     })();
   }
 
@@ -150,8 +151,7 @@
         l.style.fillOpacity = Math.max(0, lp * 2 - 1).toFixed(2);
       });
     };
-    window.addEventListener('scroll', function () { requestAnimationFrame(sig.update); }, { passive: true });
-    sig.update();
+    HJ.onFrame(function () { if (sig.max < 1 || sig.max === undefined) sig.update(); });
   }
 
   /* ---------- Cartes qui se retournent (toucher / clavier) ---------- */

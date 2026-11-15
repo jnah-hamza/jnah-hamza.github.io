@@ -32,54 +32,58 @@
     return src ? '<span class="logo-chip ' + (cls || '') + '"><img src="' + src + '" alt="' + I18N.esc(alt || '') + '" loading="lazy"></span>' : '';
   }
 
-  /* ---------- Projets : cartes simples, entièrement cliquables ---------- */
+  /* ---------- Projets : cartes entièrement cliquables ---------- */
+  var GLOW = { 'porsche-hermes': '#d8b76a', sephora: '#ff7ab6', aballa: '#ff4a3d' };
   function projectCard(p, i) {
     var k = 'projects.items.' + p.id;
     var year = t(k + '.year');
-    var cover = p.cover ? '<img src="' + p.cover + '" alt="" loading="lazy">' : '<span class="tile__pattern" aria-hidden="true"></span>';
-    var glow = { 'porsche-hermes': '#d8b76a', sephora: '#ff7ab6', aballa: '#ff4a3d' }[p.id] || '#ff4a3d';
-    return '<article class="pcard holo pcard--' + p.id + (p.cover ? ' has-cover' : '') + '" style="--d:' + (i * 120) + 'ms;--glow:' + glow + '" data-card="' + p.id + '">' +
-      '<span class="holo__shine" aria-hidden="true"></span>' +
-      '<div class="pcard__media">' + cover + '<span class="tile__num">0' + (i + 1) + '</span></div>' +
+    var cover = p.cover ? '<img src="' + p.cover + '" alt="" loading="lazy" decoding="async">' : '<span class="pcard__pattern" aria-hidden="true"></span>';
+    return '<article class="pcard holo pcard--' + p.id + '" style="--i:' + i + ';--glow:' + (GLOW[p.id] || '#ff4a3d') + '" data-card="' + p.id + '">' +
+      '<div class="pcard__media">' + cover + '<span class="pcard__num">0' + (i + 1) + '</span></div>' +
       '<div class="pcard__body">' +
         '<p class="pcard__meta"><span class="chip chip--red">' + h(t('projects.categories.' + p.category)) + '</span>' + (I18N.clean(year) ? '<span class="chip">' + h(year) + '</span>' : '') + '</p>' +
-        '<h3 class="pcard__title"><span class="glitch" data-text="' + I18N.esc(I18N.clean(t(k + '.title'))) + '">' + h(t(k + '.title')) + '</span></h3>' +
+        '<h3 class="pcard__title">' + h(t(k + '.title')) + '</h3>' +
         '<p class="pcard__tagline">' + h(t(k + '.tagline')) + '</p>' +
         '<a class="pcard__more" href="projet.html?id=' + p.id + '" data-project="' + p.id + '">' + h(t('projects.open')) + ' <span aria-hidden="true">→</span></a>' +
-      '</div></article>';
+      '</div>' +
+      '<span class="holo__shine" aria-hidden="true"></span></article>';
   }
-  /* Cartes « premium » : reflet qui suit la souris, contour lumineux, inclinaison 3D */
+  /* Cartes « premium » : reflet qui suit la souris (transform), contour lumineux (opacity), inclinaison 3D */
   var holoBound = false;
   function setupHolo() {
     if (holoBound) return; holoBound = true;
-    var track = $('#projects-track');
+    var track = $('#projects-track'), cur = null, rect = null, px = 0, py = 0, queued = false;
+    function apply() {
+      queued = false;
+      if (!cur || !rect) return;
+      var x = (px - rect.left) / rect.width, y = (py - rect.top) / rect.height;
+      cur.style.setProperty('--sx', ((x - 0.5) * rect.width).toFixed(1) + 'px');
+      cur.style.setProperty('--sy', ((y - 0.5) * rect.height).toFixed(1) + 'px');
+      var ax = 0.5 - y, ay = x - 0.5;
+      cur.style.setProperty('--tilt3d', ax.toFixed(3) + ' ' + ay.toFixed(3) + ' 0 ' + (Math.hypot(ax, ay) * 12).toFixed(2) + 'deg');
+    }
+    function leave() { if (cur) { cur.classList.remove('is-hover'); cur.style.setProperty('--tilt3d', '0 1 0 0deg'); cur = null; } }
     track.addEventListener('pointermove', function (e) {
       if (e.pointerType !== 'mouse' || HJ.reduce) return;
-      var c = e.target.closest('.holo'); if (!c) return;
-      var r = c.getBoundingClientRect();
-      var x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      c.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
-      c.style.setProperty('--my', (y * 100).toFixed(1) + '%');
-      // inclinaison 3D (propriété « rotate », compatible avec le transform de l'enveloppe)
-      var ax = (0.5 - y), ay = (x - 0.5), ang = Math.hypot(ax, ay) * 16;
-      c.style.setProperty('--tilt3d', ax.toFixed(3) + ' ' + ay.toFixed(3) + ' 0 ' + ang.toFixed(2) + 'deg');
-      c.classList.add('is-hover');
-    });
-    track.addEventListener('pointerout', function (e) {
       var c = e.target.closest('.holo');
-      if (c && !c.contains(e.relatedTarget)) { c.classList.remove('is-hover'); c.style.setProperty('--tilt3d', '0 1 0 0deg'); }
+      if (c !== cur) { leave(); cur = c; if (c) { c.classList.add('is-hover'); rect = c.getBoundingClientRect(); } }
+      if (!c) return;
+      px = e.clientX; py = e.clientY;
+      if (!queued) { queued = true; requestAnimationFrame(apply); }
     });
+    track.addEventListener('pointerleave', leave);
+    window.addEventListener('scroll', function () { if (cur) rect = cur.getBoundingClientRect(); }, { passive: true });
   }
   function renderProjects() {
     var track = $('#projects-track');
     setupHolo();
     track.innerHTML = SITE.projects.map(projectCard).join('');
-    HJ.observe(track);
-    setupHScroll();
+    setupEnvelope();
   }
 
-  /* Fenêtre pop-up d'un projet : s'ouvre depuis la carte, garde la position de défilement */
-  var modal = { open: null, last: null, y: 0, card: null };
+  /* Fenêtre pop-up d'un projet : s'ouvre depuis la carte, garde la position de défilement,
+     se ferme avec la croix, un clic à l'extérieur, Échap ou le bouton « retour ». */
+  var modal = { open: null, last: null, y: 0, timer: 0 };
   function setupModal() {
     var box = $('#pmodal'), content = $('#pmodal-content'), inner = $('#pmodal-box');
     function lock() {
@@ -88,12 +92,12 @@
       document.documentElement.classList.add('modal-open');
     }
     function unlock() {
+      var y = modal.y;
       document.documentElement.classList.remove('modal-open');
       document.body.style.top = '';
-      var y = modal.y;
       window.scrollTo({ top: y, behavior: 'instant' });
       requestAnimationFrame(function () { if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: 'instant' }); });
-      setTimeout(function () { if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: 'instant' }); }, 120);
+      setTimeout(function () { if (!modal.open && Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: 'instant' }); }, 160);
     }
     function flipFrom(card) {
       if (!card || HJ.reduce) return;
@@ -102,9 +106,10 @@
       inner.style.transition = 'none';
       inner.style.transformOrigin = 'top left';
       inner.style.transform = 'translate(' + (r.left - f.left) + 'px,' + (r.top - f.top) + 'px) scale(' + (r.width / f.width) + ',' + (r.height / f.height) + ')';
-      inner.style.opacity = '0.6';
+      inner.style.opacity = '0.5';
       void inner.offsetWidth;
-      inner.style.transition = 'transform .55s cubic-bezier(.2,.8,.2,1), opacity .3s';
+      inner.style.transition = '';
+      inner.classList.add('is-flip');
       inner.style.transform = 'none';
       inner.style.opacity = '1';
     }
@@ -119,36 +124,41 @@
     }
     function show(id, card) {
       var first = !modal.open;
+      clearTimeout(modal.timer);          // une fermeture en cours ne doit pas vider la nouvelle pop-up
       if (!fill(id)) return;
       if (first) {
+        HJ.layerOpen(close);
         lock();
         box.hidden = false;
+        void box.offsetWidth;
         box.classList.add('is-open');
         flipFrom(card);
       }
       inner.focus({ preventScroll: true });
     }
-    function close() {
+    function close(fromBack) {
       if (!modal.open) return;
       modal.open = null;
       box.classList.remove('is-open');
-      inner.style.transition = ''; inner.style.transform = ''; inner.style.opacity = '';
-      setTimeout(function () { box.hidden = true; content.innerHTML = ''; }, 250);
+      inner.classList.remove('is-flip');
+      inner.style.transform = ''; inner.style.opacity = ''; inner.style.transformOrigin = '';
+      clearTimeout(modal.timer);
+      modal.timer = setTimeout(function () { if (!modal.open) { box.hidden = true; content.innerHTML = ''; } }, HJ.T.micro + 60);
       unlock();
-      if (modal.last) { modal.restoring = true; modal.last.focus({ preventScroll: true }); setTimeout(function () { modal.restoring = false; }, 50); }
+      if (modal.last && modal.last.focus) modal.last.focus({ preventScroll: true });
+      if (fromBack !== true) HJ.layerClosed(close);
     }
-    modal.show = show;
-    modal.isRestoring = function () { return modal.restoring; };
     document.addEventListener('click', function (e) {
       var a = e.target.closest('[data-project]');
       var card = e.target.closest('[data-card]');
       if (!a && !card) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;   // nouvel onglet : on laisse faire
       var id = a ? a.getAttribute('data-project') : card.getAttribute('data-card');
       e.preventDefault();
       if (!modal.open) modal.last = (card && card.querySelector('[data-project]')) || a;
       show(id, card);
     });
-    box.querySelector('.pmodal__close').addEventListener('click', close);
+    box.querySelector('.pmodal__close').addEventListener('click', function () { close(); });
     box.addEventListener('click', function (e) { if (e.target === box) close(); });
     document.addEventListener('keydown', function (e) {
       if (!modal.open || !document.getElementById('lightbox').hidden) return;
@@ -165,104 +175,111 @@
   }
 
   /* ---------- Projets : l'enveloppe ----------
-     Ordinateur : section épinglée, le cachet se brise, le rabat s'ouvre, les projets
-     sortent un par un et se posent en éventail (lié au défilement, réversible).
+     Ordinateur : section épinglée. Au défilement, le cachet se brise, le rabat s'ouvre en 3D,
+     les cartes sortent une par une en éventail, puis se posent en grand, côte à côte.
+     Tout est réversible et n'anime que transform et opacity (les tailles sont calculées
+     une seule fois, au redimensionnement).
      Téléphone : l'enveloppe s'ouvre toute seule, les cartes s'empilent en colonne.
-     Animations coupées : enveloppe ouverte, cartes visibles.                        */
-  var env = { bound: false };
+     Animations réduites : enveloppe ouverte, cartes visibles.                              */
+  var env = { bound: false, pin: null };
   function clamp01(x) { return Math.min(1, Math.max(0, x)); }
   function ease(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
-  function setupHScroll() { setupEnvelope(); }
   function setupEnvelope() {
     var wrap = $('#env-scrolly'), stage = $('#env-stage'), box = $('#env'), track = $('#projects-track');
     if (!wrap) return;
     var front = box.querySelector('.env__front'), flap = box.querySelector('.env__flap'), seal = box.querySelector('.env__seal');
-    function pinned() { return window.innerWidth >= 900 && !HJ.reduce; }
+    var cards = Array.from(track.querySelectorAll('.pcard'));
+    var state = { vis: null, done: null, start: null, open: null };
+
     env.layout = function () {
-      env.pin = pinned();
-      wrap.classList.toggle('is-pinned', env.pin);
-      wrap.classList.toggle('is-list', !env.pin);
-      if (env.pin) {
+      var pin = window.innerWidth >= 900 && window.innerHeight >= 560 && !HJ.reduce;
+      env.pin = pin;
+      wrap.classList.toggle('is-pinned', pin);
+      wrap.classList.toggle('is-list', !pin);
+      cards.forEach(function (c) { c.style.transform = ''; c.style.zIndex = ''; c.style.visibility = ''; });
+      box.style.transform = ''; flap.style.transform = ''; seal.style.removeProperty('--k'); box.style.removeProperty('--fade');
+      state.vis = state.done = state.start = state.open = null;
+      if (pin) {
         if (track.parentNode !== box) box.insertBefore(track, front);
-        var vh = window.innerHeight;
-        var EW = Math.min(600, window.innerWidth * 0.46, (vh - 120) * 1.15);
-        var EH = EW * 0.62, CW = EW * 0.38, CH = CW * 1.34;
-        env.g = { EW: EW, EH: EH, CW: CW, CH: CH, vh: vh };
-        box.style.width = EW + 'px'; box.style.height = EH + 'px';
-        track.querySelectorAll('.pcard').forEach(function (c) { c.style.width = CW + 'px'; c.style.height = CH + 'px'; c.style.left = ((EW - CW) / 2) + 'px'; c.style.top = (EH * 0.1) + 'px'; });
-        env.update();
+        var vw = window.innerWidth, vh = window.innerHeight, n = cards.length, HDR = 64, GAP = 28;
+        var EW = Math.min(620, vw * 0.46, (vh - 140) * 1.2), EH = EW * 0.62;
+        var FW = Math.min(420, (vw - 96 - GAP * (n - 1)) / n), FH = Math.min(vh - HDR - 96, FW * 1.42);
+        var top0 = (vh - EH) / 2 + 20;
+        env.g = { vw: vw, vh: vh, n: n, EW: EW, EH: EH, FW: FW, FH: FH, s0: (EW * 0.4) / FW, top0: top0, drop: (vh - EH - 24) - top0,
+          rowX: (vw - (FW * n + GAP * (n - 1))) / 2 + FW / 2, rowY: HDR + (vh - HDR - FH) / 2 + FH / 2 - 6, step: FW + GAP };
+        box.style.width = EW + 'px'; box.style.height = EH + 'px'; box.style.top = top0 + 'px';
+        cards.forEach(function (c) { c.style.width = FW + 'px'; c.style.height = FH + 'px'; c.style.left = ((EW - FW) / 2) + 'px'; c.style.top = ((EH - FH) / 2) + 'px'; });
       } else {
         if (track.parentNode !== stage) stage.appendChild(track);
-        box.style.width = ''; box.style.height = ''; box.style.transform = '';
-        track.querySelectorAll('.pcard').forEach(function (c) { c.style.cssText = c.style.cssText.replace(/(width|height|left|top|transform|z-index)[^;]*;?/g, ''); });
-        flap.style.transform = ''; seal.style.cssText = '';
+        box.style.width = ''; box.style.height = ''; box.style.top = '';
+        cards.forEach(function (c) { c.style.width = ''; c.style.height = ''; c.style.left = ''; c.style.top = ''; });
         if (HJ.reduce) wrap.classList.add('is-open');
       }
-      env.update && env.update();
+      env.metrics = null;
     };
-    env.update = function () {
+
+    env.update = function (y, vh) {
+      if (env.pin === null) return;
+      if (!env.metrics) env.metrics = { top: wrap.getBoundingClientRect().top + y, h: wrap.offsetHeight };
+      var m = env.metrics;
       if (!env.pin) {
         // Téléphone : s'ouvre dès que l'enveloppe arrive à l'écran (ou si on est déjà plus bas)
-        if (!wrap.classList.contains('is-open') && wrap.getBoundingClientRect().top < window.innerHeight * 0.7) wrap.classList.add('is-open');
+        if (!state.open && m.top - y < vh * 0.72) { state.open = true; wrap.classList.add('is-open'); }
         return;
       }
-      var r = wrap.getBoundingClientRect();
-      var total = wrap.offsetHeight - window.innerHeight;
-      var p = clamp01(-r.top / Math.max(1, total));
-      var g = env.g, q = p / 0.76;   // q : ouverture + éventail ; ensuite les cartes se posent en grand
-      // 1) le cachet se brise
-      var ks = ease(clamp01((q - 0.04) / 0.12));
+      if (m.top - y > vh * 1.5 || m.top + m.h - y < -vh * 0.5) return;   // loin de l'écran : rien à faire
+      var g = env.g, p = clamp01((y - m.top) / Math.max(1, m.h - vh));
+      var ks = ease(clamp01((p - 0.03) / 0.10));            // 1) le cachet se brise
+      var kf = ease(clamp01((p - 0.12) / 0.16));            // 2) le rabat s'ouvre en 3D
+      var kd = ease(clamp01((p - 0.26) / 0.18));            // 3) l'enveloppe descend
+      var k3 = ease(clamp01((p - 0.74) / 0.18));            // 5) les cartes se posent en grand
+      var boxY = g.drop * kd;
+      // lectures terminées : écritures (transform et opacity uniquement)
       seal.style.setProperty('--k', ks.toFixed(3));
-      // 2) le rabat s'ouvre en 3D
-      var kf = ease(clamp01((q - 0.14) / 0.18));
       flap.style.transform = 'rotateX(' + (kf * 178).toFixed(1) + 'deg)';
-      box.classList.toggle('flap-open', kf > 0.5);
-      // 3) l'enveloppe descend pour laisser la place à l'éventail
-      var kd = ease(clamp01((q - 0.3) / 0.25));
-      var y0 = (g.vh - g.EH) / 2 + 20, y1 = g.vh - g.EH - 24;
-      box.style.transform = 'translateY(' + ((y1 - y0) * kd).toFixed(1) + 'px)';
-      stage.style.setProperty('--env-top', y0 + 'px');
-      // 5) les cartes se posent en grand, côte à côte ; l'enveloppe s'efface
-      var k3 = ease(clamp01((p - 0.78) / 0.17));
-      box.style.setProperty('--env-fade', (1 - k3).toFixed(3));
-      var vw = window.innerWidth, HDR = 64, GAP = 28;
-      var cards = track.querySelectorAll('.pcard'), n = cards.length;
-      var FW = Math.min(440, (vw - 96 - GAP * (n - 1)) / n);
-      var FH = Math.min(g.vh - HDR - 70, FW * 1.5);
-      var rowX = (vw - (FW * n + GAP * (n - 1))) / 2, rowY = HDR + (g.vh - HDR - FH) / 2 + 10;
-      var boxX = vw / 2 - g.EW / 2, boxY = y0 + (y1 - y0) * kd;
-      var baseX = boxX + (g.EW - g.CW) / 2, baseY = boxY + g.EH * 0.1;
-      // 4) les projets sortent un par un puis se posent en éventail
-      cards.forEach(function (c, i) {
-        var start = 0.34 + i * 0.13;
-        var k1 = ease(clamp01((q - start) / 0.16));
-        var k2 = ease(clamp01((q - start - 0.12) / 0.2));
-        var mid = i - (n - 1) / 2;
-        var ty = -k1 * g.CH * 0.98 - k2 * g.EH * 0.18;
-        var tx = k2 * mid * g.CW * 1.12;
-        var rot = k2 * mid * 6;
-        var sc = 1 + k2 * 0.1;
-        var w = g.CW + (FW - g.CW) * k3, hh = g.CH + (FH - g.CH) * k3;
-        tx = tx + ((rowX + i * (FW + GAP) - baseX) - tx) * k3;
-        ty = ty + ((rowY - baseY) - ty) * k3;
-        rot = rot * (1 - k3); sc = sc + (1 - sc) * k3;
-        c.style.width = w.toFixed(1) + 'px'; c.style.height = hh.toFixed(1) + 'px';
-        c.style.transform = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')';
-        c.classList.toggle('is-out', k1 > 0.8);
-        c.classList.toggle('is-big', k3 > 0.55);
-        c.style.visibility = kf > 0.55 ? '' : 'hidden';
-        c.style.zIndex = k1 > 0.8 ? String(10 + i) : '';
-      });
-      stage.classList.toggle('is-done', p > 0.97);
-      stage.classList.toggle('is-start', p < 0.03);
+      box.style.transform = 'translate3d(-50%,' + boxY.toFixed(1) + 'px,0)';
+      box.style.setProperty('--fade', (1 - k3).toFixed(3));
+      var cy = g.top0 + boxY + g.EH / 2;                    // centre de l'enveloppe à l'écran
+      for (var i = 0; i < cards.length; i++) {
+        var start = 0.32 + i * 0.09;
+        var k1 = ease(clamp01((p - start) / 0.13));         // 4a) la carte sort
+        var k2 = ease(clamp01((p - start - 0.10) / 0.15));  // 4b) l'éventail
+        var mid = i - (g.n - 1) / 2, small = g.FH * g.s0;
+        var tx = k2 * mid * g.FW * g.s0 * 1.12;
+        var ty = g.EH * 0.04 - k1 * small * 0.98 - k2 * g.EH * 0.16;
+        var rot = k2 * mid * 6, sc = g.s0 * (1 + k2 * 0.1);
+        tx += ((g.rowX + i * g.step - g.vw / 2) - tx) * k3;
+        ty += ((g.rowY - cy) - ty) * k3;
+        rot *= 1 - k3; sc += (1 - sc) * k3;
+        cards[i].style.transform = 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) rotate(' + rot.toFixed(2) + 'deg) scale(' + sc.toFixed(4) + ')';
+        var z = k1 > 0.8 ? String(10 + i) : '';
+        if (cards[i].__z !== z) { cards[i].__z = z; cards[i].style.zIndex = z; }
+      }
+      var vis = kf > 0.55, done = p > 0.93, st = p < 0.02, fo = kf > 0.5;
+      if (vis !== state.vis) { state.vis = vis; cards.forEach(function (c) { c.style.visibility = vis ? '' : 'hidden'; }); }
+      if (fo !== state.open) { state.open = fo; box.classList.toggle('flap-open', fo); }
+      if (done !== state.done) { state.done = done; stage.classList.toggle('is-done', done); }
+      if (st !== state.start) { state.start = st; stage.classList.toggle('is-away', !st); }
     };
+
     if (!env.bound) {
       env.bound = true;
-      window.addEventListener('scroll', function () { requestAnimationFrame(env.update); }, { passive: true });
-      window.addEventListener('resize', function () { requestAnimationFrame(env.layout); });
-      setTimeout(env.update, 300);
+      HJ.onFrame(function (y, vh) { env.update(y, vh); });
+      var rt = 0;
+      window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { env.layout(); HJ.requestFrame(); }, 120); });
+      window.addEventListener('load', function () { env.metrics = null; HJ.requestFrame(); });
+      setInterval(function () { env.metrics = null; }, 2000);   // la page se construit après coup : positions relues
+      // « Ouvrir l'enveloppe » : va directement aux cartes (souris, doigt, clavier)
+      $('#env-open').addEventListener('click', function () {
+        var top = wrap.getBoundingClientRect().top + window.scrollY;
+        var to = env.pin ? top + (wrap.offsetHeight - window.innerHeight) * 0.97 : top + box.offsetHeight * 0.6;
+        window.scrollTo({ top: to, behavior: HJ.reduce ? 'auto' : 'smooth' });
+        var first = track.querySelector('.pcard__more');
+        if (first) setTimeout(function () { first.focus({ preventScroll: true }); }, HJ.reduce ? 0 : 900);
+      });
     }
     env.layout();
+    HJ.requestFrame();
   }
 
   /* ---------- Expériences ---------- */
@@ -299,14 +316,13 @@
   var tlBound = false;
   function timelineProgress() {
     if (tlBound) return; tlBound = true;
-    var tl = $('#timeline');
-    function up() {
+    var tl = $('#timeline'), last = -1;
+    HJ.onFrame(function (y, vh) {
       var r = tl.getBoundingClientRect();
-      var p = Math.min(1, Math.max(0, (window.innerHeight * 0.7 - r.top) / r.height));
-      tl.style.setProperty('--tp', p.toFixed(3));
-    }
-    window.addEventListener('scroll', function () { requestAnimationFrame(up); }, { passive: true });
-    up();
+      if (r.bottom < -vh || r.top > vh * 2) return;
+      var p = Math.min(1, Math.max(0, (vh * 0.7 - r.top) / r.height));
+      if (Math.abs(p - last) > 0.002) { last = p; tl.style.setProperty('--tp', p.toFixed(3)); }
+    });
   }
 
   /* ---------- Jobs étudiants ---------- */
@@ -418,71 +434,86 @@
       photos.map(function (p, i) { return '<button type="button" class="reel__p" data-index="' + i + '" style="--ar:' + (p.w / p.h).toFixed(3) + '" aria-label="' + I18N.esc(capOf(p)) + '"><img src="assets/img/' + p.folder + '/thumbs/' + p.file + '.webp" alt="" loading="lazy" draggable="false"></button>'; }).join('') +
       '</div></div></div>';
   }
+  /* Une seule boucle pour toutes les bandes ; en pause hors écran et quand l'onglet est caché */
+  var reels = [], reelLoop = false, reelGen = 0;
+  function reelTick(now) {
+    var active = false, mobile = window.innerWidth < 700;
+    for (var i = 0; i < reels.length; i++) {
+      var st = reels[i];
+      if (!st.visible || !st.w || !st.row.offsetParent) continue;
+      active = true;
+      var dt = Math.min(50, now - (st.last || now)); st.last = now;
+      st.target = (HJ.reduce || st.hover || st.drag) ? 0 : st.dir * (mobile ? 22 : 34);
+      st.speed += (st.target - st.speed) * Math.min(1, dt / 350);   // ralentit en douceur au survol
+      if (st.target === 0 && Math.abs(st.speed) < 0.4) st.speed = 0;
+      if (!st.drag) st.x += st.speed * dt / 1000;
+      if (st.x <= -st.w) st.x += st.w; else if (st.x > 0) st.x -= st.w;   // boucle infinie
+      if (st.x !== st.px) { st.px = st.x; st.track.style.transform = 'translate3d(' + st.x.toFixed(2) + 'px,0,0)'; }
+    }
+    if (active && !document.hidden) requestAnimationFrame(reelTick); else reelLoop = false;
+  }
+  function reelWake() { if (!reelLoop) { reelLoop = true; reels.forEach(function (st) { st.last = 0; }); requestAnimationFrame(reelTick); } }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) reelWake(); });
+  var reelIO = 'IntersectionObserver' in window ? new IntersectionObserver(function (en) {
+    en.forEach(function (e) { if (e.target.__st) e.target.__st.visible = e.isIntersecting; });
+    reelWake();
+  }, { rootMargin: '100px 0px' }) : null;
+  var reelDragBound = false;
   function bindHoney(root, photos) {
     var el = root.querySelector('[data-reel]');
     if (!el) return;
-    var rows = Array.from(el.querySelectorAll('.reel__row'));
-    rows.forEach(function (r) {
+    var gen = reelGen;
+    Array.from(el.querySelectorAll('.reel__row')).forEach(function (r) {
       var track = r.querySelector('.reel__track');
       var base = track.innerHTML;
-      var st = { x: 0, speed: 0, target: 0, w: 0, drag: null, moved: 0, hover: false };
-      r.__st = st;
-      // Duplique les photos jusqu'à couvrir 2 fois la largeur : boucle sans saut
-      function fill() {
+      var st = { row: r, track: track, dir: parseFloat(r.dataset.dir), x: 0, speed: 0, target: 0, w: 0, drag: null, moved: 0, hover: false, visible: !reelIO, gen: gen };
+      r.__st = st; reels.push(st);
+      // Duplique les photos jusqu'à couvrir 2 fois la largeur : boucle sans saut.
+      // Les copies sont retirées de la tabulation et masquées aux lecteurs d'écran.
+      st.fill = function () {
         track.innerHTML = base;
-        var unitW = track.scrollWidth, n = 1;
-        while (unitW * n < r.clientWidth * 2 && n < 12) { track.insertAdjacentHTML('beforeend', base); n++; }
-        track.insertAdjacentHTML('beforeend', track.innerHTML);
+        var unitW = track.scrollWidth, n = 1, html = base;
+        while (unitW * n < r.clientWidth * 2 && n < 12) { html += base; n++; }
+        track.innerHTML = html + html;
+        var count = track.children.length / (n * 2);
+        Array.prototype.forEach.call(track.children, function (c, i) { if (i >= count) { c.tabIndex = -1; c.setAttribute('aria-hidden', 'true'); } });
         st.w = track.scrollWidth / 2;
-      }
-      st.fill = fill;
-      fill();
+      };
+      st.fill();
+      if (reelIO) reelIO.observe(r);
       r.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') st.hover = true; });
       r.addEventListener('pointerleave', function () { st.hover = false; });
       r.addEventListener('pointerdown', function (e) { st.drag = { x: e.clientX, x0: st.x }; st.moved = 0; });
-      window.addEventListener('pointermove', function (e) {
-        if (!st.drag) return;
-        var d = e.clientX - st.drag.x;
-        st.moved = Math.max(st.moved, Math.abs(d));
-        if (st.moved > 6) r.classList.add('is-drag');
-        st.x = st.drag.x0 + d;
-      });
-      function up() { if (st.drag) { st.drag = null; r.classList.remove('is-drag'); } }
-      window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
       r.addEventListener('wheel', function (e) { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); st.x -= e.deltaX; } }, { passive: false });
+      r.addEventListener('focusin', function (e) {   // au clavier : la photo ciblée est amenée à l'écran
+        var b = e.target.closest('.reel__p'); if (!b) return;
+        st.hover = true; st.x = Math.min(0, -(b.offsetLeft - 24)); r.scrollLeft = 0;
+      });
+      r.addEventListener('focusout', function () { st.hover = false; });
       r.addEventListener('click', function (e) {
         var b = e.target.closest('.reel__p');
         if (!b || st.moved > 6) return;
         HJ.lightbox.open(photos.map(function (p) { var c = capOf(p); return { src: 'assets/img/' + p.folder + '/' + p.file + '.webp', alt: c, caption: I18N.esc(c) }; }), parseInt(b.dataset.index, 10));
       });
-      r.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { st.x += e.key === 'ArrowLeft' ? 120 : -120; }
-      });
+      track.querySelectorAll('img').forEach(function (im) { if (!im.complete) im.addEventListener('load', function () { clearTimeout(st.ft); st.ft = setTimeout(st.fill, 150); }, { once: true }); });
     });
-    var last = performance.now();
-    function tick(now) {
-      var dt = Math.min(50, now - last); last = now;
-      var mobile = window.innerWidth < 700;
-      var visible = el.getBoundingClientRect().bottom > 0 && el.getBoundingClientRect().top < window.innerHeight;
-      rows.forEach(function (r) {
-        var st = r.__st;
-        if (!r.offsetParent || !st.w) return;
-        var dir = parseFloat(r.dataset.dir);
-        st.target = (HJ.reduce || st.hover || st.drag || !visible) ? 0 : dir * (mobile ? 22 : 34);
-        st.speed += (st.target - st.speed) * Math.min(1, dt / 350);  // ralentit en douceur au survol
-        if (st.target === 0 && Math.abs(st.speed) < 0.4) st.speed = 0;
-        if (!st.drag) st.x += st.speed * dt / 1000;
-        // boucle infinie
-        if (st.x <= -st.w) st.x += st.w; else if (st.x > 0) st.x -= st.w;
-        r.firstChild.style.transform = 'translate3d(' + st.x.toFixed(2) + 'px,0,0)';
-      });
-      requestAnimationFrame(tick);
+    if (!reelDragBound) {
+      reelDragBound = true;
+      window.addEventListener('pointermove', function (e) {
+        for (var i = 0; i < reels.length; i++) {
+          var st = reels[i]; if (!st.drag) continue;
+          var d = e.clientX - st.drag.x;
+          st.moved = Math.max(st.moved, Math.abs(d));
+          if (st.moved > 6) st.row.classList.add('is-drag');
+          st.x = st.drag.x0 + d;
+        }
+      }, { passive: true });
+      var up = function () { reels.forEach(function (st) { if (st.drag) { st.drag = null; st.row.classList.remove('is-drag'); } }); };
+      window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      var rt = 0;
+      window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { reels.forEach(function (st) { if (st.row.offsetParent) st.fill(); }); }, 200); });
     }
-    requestAnimationFrame(tick);
-    var rt = 0;
-    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { rows.forEach(function (r) { if (r.offsetParent) r.__st.fill(); }); }, 200); });
-    // les images arrivent en différé : on recalcule la largeur une fois chargées
-    el.querySelectorAll('img').forEach(function (im) { if (!im.complete) im.addEventListener('load', function () { clearTimeout(rt); rt = setTimeout(function () { rows.forEach(function (r) { if (r.offsetParent) r.__st.fill(); }); }, 150); }, { once: true }); });
+    reelWake();
   }
   var HONEY = { genie: true, green: true };
 
@@ -492,6 +523,8 @@
     }).join('') + '</ol>';
   }
   function renderExtra() {
+    reels.forEach(function (st) { if (reelIO) reelIO.unobserve(st.row); });
+    reels = []; reelGen++;
     var C = 'extra.clubs.';
     var html = (SITE.clubs || []).map(function (c) {
       var k = C + c.id + '.';
@@ -631,8 +664,12 @@
       }
       var id = SITE.formspree;
       if (!id || /VOTRE_ID/.test(id)) {
-        status.textContent = t('contact.not_ready');
-        status.classList.add('is-error');
+        // Pas de service d'envoi configuré : on ouvre la messagerie du visiteur avec le message déjà rédigé
+        var f = new FormData(form);
+        var body = f.get('message') + '\n\n' + f.get('name') + (f.get('company') ? ' · ' + f.get('company') : '') + '\n' + f.get('email');
+        window.location.href = 'mailto:' + SITE.email + '?subject=' + encodeURIComponent(t('contact.mail_subject')) + '&body=' + encodeURIComponent(body);
+        status.textContent = t('contact.mail_opening');
+        status.classList.add('is-ok');
         return;
       }
       var send = form.querySelector('[type="submit"]');

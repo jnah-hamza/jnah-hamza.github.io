@@ -344,7 +344,7 @@
       "entrepreneurial": "Projet entrepreneurial"
     },
     "envelope": "Projets · Hamza Jnah",
-    "envelope_hint": "Faites défiler pour ouvrir"
+    "envelope_open": "Ouvrir l'enveloppe"
   },
   "sketch": {
     "label": "Carnet de croquis",
@@ -885,7 +885,8 @@
     "sending": "Envoi en cours…",
     "success": "Merci ! Votre message est bien parti. Je vous réponds très vite.",
     "error": "Oups, le message n'est pas parti. Réessayez ou écrivez-moi directement à jnah.hamza.pro@gmail.com.",
-    "not_ready": "Le formulaire n'est pas encore activé. Écrivez-moi directement à jnah.hamza.pro@gmail.com."
+    "mail_opening": "Votre messagerie s'ouvre avec le message prêt à envoyer. Sinon, écrivez-moi à jnah.hamza.pro@gmail.com.",
+    "mail_subject": "Contact depuis le portfolio"
   },
   "footer": {
     "copy": "© 2027 Hamza Jnah · Saint-Étienne",

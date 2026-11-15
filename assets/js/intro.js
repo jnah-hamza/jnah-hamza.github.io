@@ -30,7 +30,10 @@ function run() {
 
   // On ne charge la 3D que si elle arrive vite (sinon l'intro reste en 2D)
   const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('lent')), 900));
-  Promise.race([import('three'), timeout]).then((THREE) => {
+  // Téléphone ou connexion lente : intro légère en CSS, sans charger la 3D
+  const conn = navigator.connection || {};
+  const light = window.innerWidth < 768 || conn.saveData || /2g|3g/.test(conn.effectiveType || '');
+  (light ? Promise.reject() : Promise.race([import('three'), timeout])).then((THREE) => {
     if (done) return;
     start3D(THREE);
   }).catch(() => {});
